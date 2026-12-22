@@ -87,17 +87,23 @@ app.post("/api/order", async (req, res) => {
 });
 
 // ✅ 查詢訂單：可用 order_id 或 buyer_name
+
 app.get("/api/order/search", async (req, res) => {
-  const { q } = req.query; // 使用 query string，例如 ?q=10001 或 ?q=王小明
-  if (!q) return res.status(400).json({ message: "請輸入查詢關鍵字" });
+  const { q, phone } = req.query;
+
+  if (!q && !phone) {
+    return res.status(400).json({
+      message: "請輸入訂單編號、姓名或電話"
+    });
+  }
+
+  let client;
 
   try {
-    const client = await pool.connect();
-    let result;
+    client = await pool.connect();
 
-    // === 共同的 SELECT 欄位（新增取貨資訊） ===
     const baseSelect = `
-      SELECT 
+      SELECT
         o.created_at,
         o.order_id,
         o.buyer_name,
@@ -117,36 +123,55 @@ app.get("/api/order/search", async (req, res) => {
       JOIN products p ON oi.product_id = p.id
     `;
 
-    if (/^\d+$/.test(q)) {
-      // 🔍 若是數字 → 用訂單編號查詢
-      result = await client.query(
-        `${baseSelect}
-         WHERE o.order_id = $1
-         ORDER BY o.order_id DESC`,
-        [q]
-      );
-    } else {
-      // 🔍 若是文字 → 用姓名查詢
-      result = await client.query(
-        `${baseSelect}
-         WHERE o.buyer_name ILIKE $1
-         ORDER BY o.order_id DESC`,
-        [`%${q}%`]
-      );
+    const conditions = [];
+    const params = [];
+
+    // Search by order number or buyer name
+    if (q) {
+      params.push(q);
+
+      if (/^\d+$/.test(q)) {
+        conditions.push(`o.order_id = $${params.length}`);
+      } else {
+        conditions.push(`o.buyer_name ILIKE $${params.length}`);
+        params[params.length - 1] = `%${q}%`;
+      }
     }
 
-    client.release();
+    // Search by buyer phone
+    if (phone) {
+      params.push(`%${phone}%`);
+      conditions.push(`o.buyer_phone ILIKE $${params.length}`);
+    }
 
-    if (result.rows.length === 0)
-      return res.status(404).json({ message: "查無訂單" });
+    const sql = `
+      ${baseSelect}
+      WHERE ${conditions.join(" AND ")}
+      ORDER BY o.order_id DESC
+    `;
+
+    const result = await client.query(sql, params);
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        message: "查無訂單"
+      });
+    }
 
     res.json(result.rows);
 
   } catch (err) {
     console.error("❌ 查詢訂單失敗", err);
-    res.status(500).json({ message: "伺服器錯誤" });
+
+    res.status(500).json({
+      message: "伺服器錯誤"
+    });
+
+  } finally {
+    if (client) client.release();
   }
 });
+
 
 app.post("/api/message", async (req, res) => {
   try {
