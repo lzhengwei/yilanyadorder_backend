@@ -218,6 +218,21 @@ app.use((err, req, res, next) => {
   res.status(500).json({ message: "伺服器錯誤,請稍後再試" });
 });
 
+app.put("/api/products/:id/stock", requireAdmin, wrap(async (req, res) => {
+  const id = Number(req.params.id);
+  const { stock, oldStock } = req.body || {};
+  if (!Number.isInteger(id) || !Number.isInteger(stock) || stock < 0 || !Number.isInteger(oldStock))
+    throw new UserError("庫存數量錯誤");
+
+  const r = await pool.query(
+    "UPDATE products SET stock = $1 WHERE id = $2 AND stock = $3 RETURNING id, stock",
+    [stock, id, oldStock]);
+  if (!r.rows.length)
+    return res.status(409).json({ error: "庫存已被更動（可能有新訂單），請確認後再改一次" });
+
+  res.json({ status: "success", ...r.rows[0] });
+}));
+
 const PORT = process.env.PORT || 3000;
 try {
   await ensureOrderSequence();
@@ -225,4 +240,5 @@ try {
   console.error("❌ 初始化訂單編號序列失敗", e);
   process.exit(1);
 }
+
 app.listen(PORT, () => console.log(`✅ Backend running on port ${PORT}`));
