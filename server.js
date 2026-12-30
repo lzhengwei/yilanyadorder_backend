@@ -132,7 +132,9 @@ app.get("/api/order/search", wrap(async (req, res) => {
   const admin = isAdmin(req);
   const conds = [], params = [];
   const add = (sql, v) => { params.push(v); conds.push(sql.replace("?", `$${params.length}`)); };
-
+  const norm = "regexp_replace(o.buyer_phone, '[[:space:]()-]', '', 'g')";
+  const contact = String(phoneRaw || "").replace(/[\s()-]/g, "");
+  
   if (admin) {
     if (!q && !contact) throw new UserError("請輸入查詢關鍵字");
     if (contact) add(`${norm} ILIKE ?`, `%${likeEscape(contact)}%`);
@@ -140,7 +142,6 @@ app.get("/api/order/search", wrap(async (req, res) => {
     if (!contact) throw new UserError("請輸入下單時填寫的聯絡資料");
     add(`${norm} = ?`, contact);
   }
-  
   if (q && !(admin && q === "%")) {
     if (/^\d{1,9}$/.test(q)) add("o.order_id = ?", Number(q));
     else add("o.buyer_name ILIKE ?", `%${likeEscape(q)}%`);
