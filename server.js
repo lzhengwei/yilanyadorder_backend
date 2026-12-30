@@ -134,13 +134,13 @@ app.get("/api/order/search", wrap(async (req, res) => {
   const add = (sql, v) => { params.push(v); conds.push(sql.replace("?", `$${params.length}`)); };
 
   if (admin) {
-    if (!q && !phoneRaw) throw new UserError("請輸入查詢關鍵字");
-    if (phoneRaw) add(`${PHONE_SQL} LIKE ?`, `%${digitsOf(phoneRaw)}%`);
+    if (!q && !contact) throw new UserError("請輸入查詢關鍵字");
+    if (contact) add(`${norm} ILIKE ?`, `%${likeEscape(contact)}%`);
   } else {
-    const d = digitsOf(phoneRaw);
-    if (d.length < 8) throw new UserError("請輸入下單時填寫的電話(至少 8 碼)");
-    add(`${PHONE_SQL} = ?`, d);
+    if (!contact) throw new UserError("請輸入下單時填寫的聯絡資料");
+    add(`${norm} = ?`, contact);
   }
+  
   if (q && !(admin && q === "%")) {
     if (/^\d{1,9}$/.test(q)) add("o.order_id = ?", Number(q));
     else add("o.buyer_name ILIKE ?", `%${likeEscape(q)}%`);
