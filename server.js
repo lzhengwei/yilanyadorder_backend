@@ -134,7 +134,7 @@ app.get("/api/order/search", wrap(async (req, res) => {
   const add = (sql, v) => { params.push(v); conds.push(sql.replace("?", `$${params.length}`)); };
   const norm = "regexp_replace(o.buyer_phone, '[[:space:]()-]', '', 'g')";
   const contact = String(phoneRaw || "").replace(/[\s()-]/g, "");
-  
+
   if (admin) {
     if (!q && !contact) throw new UserError("請輸入查詢關鍵字");
     if (contact) add(`${norm} ILIKE ?`, `%${likeEscape(contact)}%`);
@@ -183,8 +183,11 @@ app.put("/api/order/revert/:order_id", wrap(async (req, res) => {
   if (!/^\d{1,9}$/.test(req.params.order_id)) throw new UserError("訂單編號不正確");
   const orderId = Number(req.params.order_id);
   const admin = isAdmin(req);
-  const d = digitsOf(req.body?.phone);
-  if (!admin && d.length < 8) throw new UserError("請提供下單時填寫的電話");
+
+  // 電話欄當一般文字比對(忽略空格、橫線、括號),規則要和查詢 API 相同
+  const norm = "regexp_replace(buyer_phone, '[[:space:]()-]', '', 'g')";
+  const contact = String(req.body?.phone || "").replace(/[\s()-]/g, "");
+  if (!admin && !contact) throw new UserError("請提供下單時填寫的聯絡資料");
 
   const client = await pool.connect();
   try {
@@ -193,8 +196,8 @@ app.put("/api/order/revert/:order_id", wrap(async (req, res) => {
     const o = admin
       ? await client.query("SELECT order_id FROM orders WHERE order_id = $1 FOR UPDATE", [orderId])
       : await client.query(
-          "SELECT order_id FROM orders o WHERE order_id = $1 AND " + PHONE_SQL + " = $2 FOR UPDATE", [orderId, d]);
-    if (o.rowCount === 0) throw new UserError("查無此訂單,或電話不符", 404);
+          `SELECT order_id FROM orders WHERE order_id = $1 AND ${norm} = $2 FOR UPDATE`, [orderId, contact]);
+    if (o.rowCount === 0) throw new UserError("查無此訂單,或聯絡資料不符", 404);
 
     const items = await client.query("SELECT product_id, quantity FROM order_items WHERE order_id = $1", [orderId]);
     for (const it of items.rows) {
