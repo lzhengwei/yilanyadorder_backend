@@ -63,7 +63,7 @@ app.post("/api/order", wrap(async (req, res) => {
   const buyer_line = str(b.buyer_line, 50);
   if (!buyer_name || !buyer_line) throw new UserError("請完整填寫購買者資料");
   const pd = digitsOf(buyer_phone);
-  if (!/^[0-9+\-\s()]+$/.test(buyer_phone) || pd.length < 8 || pd.length > 15) throw new UserError("電話格式不正確");
+  if (!buyer_phone) throw new UserError("請填寫聯絡電話");
 
   const delivery_method = b.delivery_method;
   if (!["pickup", "shipping"].includes(delivery_method)) throw new UserError("缺少或不正確的取貨方式");
